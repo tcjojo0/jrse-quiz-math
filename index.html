@@ -1,1 +1,277 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>JRΣ Quiz</title>
+<style>
+body{
+margin:0;
+font-family:Arial;
+background:#f2f6fb;
+display:flex;
+flex-direction:column;
+align-items:center;
+}
+h1{margin:20px;color:#0077aa;}
+.card{
+background:white;
+padding:15px 25px;
+margin:10px;
+border-radius:15px;
+box-shadow:0 5px 15px rgba(0,0,0,0.1);
+cursor:pointer;
+transition:0.25s;
+}
+.card:hover{transform:scale(1.05);}
+button{
+padding:10px 20px;
+border:none;
+border-radius:10px;
+background:#0077aa;
+color:white;
+cursor:pointer;
+}
+#game,#stats,#challengeMenu{display:none;text-align:center;}
+.progress{
+width:220px;height:15px;background:#ddd;border-radius:10px;overflow:hidden;margin:10px auto;
+}
+.progress-bar{
+height:100%;background:#4caf50;width:0%;
+}
+.diff-selected{background:#4CAF50 !important;color:white;position:relative;}
+.diff-selected::after{content:"✔";position:absolute;right:10px;}
+#popup{
+position:fixed;top:50%;left:50%;transform:translate(-50%,-50%) scale(0);
+background:white;padding:30px 50px;border-radius:20px;
+box-shadow:0 10px 40px rgba(0,0,0,0.3);font-size:22px;
+transition:0.4s;z-index:100;
+}
+#popup.show{transform:translate(-50%,-50%) scale(1);}
+#timer{font-size:20px;margin:5px;}
+</style>
+</head>
+<body>
 
+<h1>🧮 JRΣ Quiz</h1>
+
+<div id="dashboard">
+<div class="card" onclick="startGame()">▶ Lernen</div>
+<div class="card" onclick="openChallenges()">🔥 Challenges</div>
+<div class="card" onclick="speedrun()">⏱ Speedrun</div>
+<div class="card" onclick="showStats()">📊 Statistik</div>
+
+<h3>Schwierigkeit</h3>
+<div class="card diff" onclick="setDifficulty('easy',this)">Easy</div>
+<div class="card diff" onclick="setDifficulty('medium',this)">Medium</div>
+<div class="card diff" onclick="setDifficulty('hard',this)">Hard</div>
+<div class="card diff" onclick="setDifficulty('extreme',this)">Extreme</div>
+</div>
+
+<div id="challengeMenu">
+<h2>🔥 Challenges</h2>
+<div class="card" onclick="dailyChallenge()">Daily Challenge</div>
+<h3>Normale Challenges</h3>
+<div class="card" onclick="startChallenge(10)">10 Aufgaben</div>
+<div class="card" onclick="startChallenge(25)">25 Aufgaben</div>
+<div class="card" onclick="startChallenge(50)">50 Aufgaben</div>
+<button onclick="backMenu()">Zurück</button>
+</div>
+
+<div id="game">
+<h2 id="question"></h2>
+<input id="answer">
+<button onclick="check()">OK</button>
+<p id="feedback"></p>
+<p id="challengeStatus"></p>
+<p id="timer"></p>
+<p>XP: <span id="xp"></span></p>
+<p>Level: <span id="level"></span></p>
+<p>Titel: <span id="titleDisplay"></span></p>
+<div class="progress">
+<div class="progress-bar" id="bar"></div>
+</div>
+<button onclick="back()">Zurück</button>
+</div>
+
+<div id="stats">
+<h2>📊 Statistik</h2>
+<p>XP: <span id="sxp"></span></p>
+<p>Level: <span id="slevel"></span></p>
+<p>Richtig: <span id="scorrect"></span></p>
+<p>Falsch: <span id="swrong"></span></p>
+<p>Titel: <span id="stitle"></span></p>
+<button onclick="closeStats()">Zurück</button>
+</div>
+
+<div id="popup"></div>
+
+<script>
+let xp=Number(localStorage.getItem("xp"))||0;
+let level=Number(localStorage.getItem("level"))||1;
+let correct=Number(localStorage.getItem("correct"))||0;
+let wrong=Number(localStorage.getItem("wrong"))||0;
+let title=localStorage.getItem("title")||"Anfänger";
+let difficulty="easy";
+let correctAnswer;
+let streak=0;
+let challengeGoal=0;
+let challengeCount=0;
+let challengeDone=localStorage.getItem("challengeDone")==="true";
+let timer;
+
+const titlesByLevel={5:"Mathe Novize",10:"Algebra Ass",15:"Geometrie Meister",20:"JRΣ Champion"};
+
+function popup(text){
+    let p=document.getElementById("popup");
+    p.innerText=text;
+    p.classList.add("show");
+    setTimeout(()=>{p.classList.remove("show");},2000);
+}
+
+function setTitle(lvl){
+    for(let key in titlesByLevel){
+        if(lvl>=key){title=titlesByLevel[key];}
+    }
+    localStorage.setItem("title",title);
+}
+
+function updateTitleUI(){
+    document.getElementById("titleDisplay").innerText=title;
+    document.getElementById("stitle").innerText=title;
+}
+
+function setDifficulty(d,el){
+    difficulty=d;
+    document.querySelectorAll(".diff").forEach(btn=>{btn.classList.remove("diff-selected");});
+    el.classList.add("diff-selected");
+}
+
+function getMax(){
+    if(difficulty==="easy") return 10;
+    if(difficulty==="medium") return 30;
+    if(difficulty==="hard") return 100;
+    if(difficulty==="extreme") return 500;
+}
+
+function generate(){
+    let max=getMax();
+    let ops=["+","-"];
+    if(difficulty!=="easy") ops.push("×");
+    if(difficulty==="hard"||difficulty==="extreme") ops.push("÷");
+    let op=ops[Math.floor(Math.random()*ops.length)];
+    let a=Math.floor(Math.random()*max)+1;
+    let b=Math.floor(Math.random()*max)+1;
+    let question="";
+    if(op==="×"){correctAnswer=a*b; question=a+" × "+b;}
+    else if(op==="÷"){correctAnswer=a; question=(a*b)+" ÷ "+b;}
+    else if(op==="+"){correctAnswer=a+b; question=a+" + "+b;}
+    else{correctAnswer=a-b; question=a+" - "+b;}
+    document.getElementById("question").innerText=question;
+}
+
+function startGame(){
+    clearInterval(timer);
+    document.getElementById("timer").innerText="";
+    dashboard.style.display="none";
+    game.style.display="block";
+    generate();
+    updateUI();
+}
+
+function startChallenge(amount){
+    clearInterval(timer);
+    document.getElementById("timer").innerText="";
+    challengeGoal=amount; challengeCount=0;
+    challengeMenu.style.display="none"; game.style.display="block";
+    challengeStatus.innerText="Challenge 0/"+challengeGoal;
+    generate();
+}
+
+function dailyChallenge(){
+    clearInterval(timer);
+    document.getElementById("timer").innerText="";
+    if(challengeDone){popup("Daily Challenge schon erledigt!"); return;}
+    challengeGoal=10; challengeCount=0;
+    challengeMenu.style.display="none"; game.style.display="block";
+    challengeStatus.innerText="Daily 0/10";
+    generate();
+}
+
+function check(){
+    let val=Number(answer.value);
+    if(val===correctAnswer){
+        xp+=10; correct++; streak++;
+        feedback.innerText="Richtig!";
+        challengeCount++;
+        if(streak>=5){xp+=20; popup("🔥 Streak Bonus +20XP");}
+        if(challengeGoal>0){
+            challengeStatus.innerText="Challenge "+challengeCount+"/"+challengeGoal;
+            if(challengeCount>=challengeGoal){
+                xp+=50; popup("🏆 Challenge geschafft +50XP");
+                challengeGoal=0;
+                if(mode==="daily"){challengeDone=true; localStorage.setItem("challengeDone","true");}
+            }
+        }
+    }else{wrong++; streak=0; feedback.innerText="Falsch!";}
+    localStorage.setItem("xp",xp); localStorage.setItem("correct",correct); localStorage.setItem("wrong",wrong);
+    answer.value="";
+    updateUI();
+    generate();
+}
+
+function updateUI(){
+    xpText=document.getElementById("xp"); levelText=document.getElementById("level"); bar=document.getElementById("bar");
+    xpText.innerText=xp; levelText.innerText=level;
+    bar.style.width=(xp%100)+"%";
+    levelUp();
+    updateTitleUI();
+}
+
+function levelUp(){
+    if(xp>=level*100){
+        level++;
+        localStorage.setItem("level",level);
+        setTitle(level);
+        popup("🎉 LEVEL "+level+" - "+title);
+    }
+}
+
+function showStats(){
+    clearInterval(timer);
+    dashboard.style.display="none"; stats.style.display="block";
+    sxp.innerText=xp; slevel.innerText=level; scorrect.innerText=correct; swrong.innerText=wrong;
+    updateTitleUI();
+}
+
+function closeStats(){stats.style.display="none"; dashboard.style.display="block";}
+function back(){clearInterval(timer); game.style.display="none"; dashboard.style.display="block";}
+
+function openChallenges(){
+    clearInterval(timer);
+    dashboard.style.display="none"; challengeMenu.style.display="block";
+}
+
+function backMenu(){challengeMenu.style.display="none"; dashboard.style.display="block";}
+
+function speedrun(){
+    clearInterval(timer);
+    mode="speedrun";
+    time=30;
+    dashboard.style.display="none"; game.style.display="block";
+    generate();
+    document.getElementById("timer").innerText="⏱ "+time;
+    timer=setInterval(()=>{
+        time--;
+        document.getElementById("timer").innerText="⏱ "+time;
+        if(time<=0){
+            clearInterval(timer);
+            popup("⏱ Zeit vorbei! XP: "+xp);
+        }
+    },1000);
+}
+
+updateUI();
+</script>
+
+</body>
+</html>
